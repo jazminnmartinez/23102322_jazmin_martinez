@@ -1,0 +1,20 @@
+### Actividad 5 — Criterio de conservación de bitácoras
+
+| Registro | Ubicación actual | Riesgo de pérdida observado | Sensibilidad | Periodo propuesto | Justificación | Dónde se conserva | Quién puede leerlo | Acción al vencer |
+|---|---|---|---|---|---|---|---|---|
+| Accesos de PostgreSQL | Archivo del colector (`pg_current_logfile()`) | Rotación del archivo, reinstalación o recreación del servidor | Alta | 6 meses | Permite revisar quién ingresó al sistema y detectar accesos sospechosos | Copia en almacenamiento seguro y separado del servidor | DBA y personal de seguridad autorizado | Eliminar de forma segura después de revisar que no exista una obligación de conservarlo más tiempo |
+| Cambios de privilegios y estructura | Archivo del colector | Se puede perder por rotación o eliminación de archivos | Alta | 12 meses | Es importante conservar evidencia de quién modificó permisos o la estructura de la base de datos | Almacenamiento seguro con acceso restringido | DBA y responsable de seguridad | Eliminar de forma segura después de confirmar que ya no se necesita |
+| Modificaciones de datos (`log_statement = 'mod'`) | Archivo del colector | Rotación del archivo o pérdida del servidor | Alta | 6 meses | Ayuda a identificar modificaciones realizadas en los datos | Almacenamiento seguro y separado del servidor | DBA y auditor autorizado | Eliminar de forma segura según la política de conservación |
+| `auditoria.cambios_clientes` | Tabla en `comercial` | Eliminación de registros, fallas del servidor o pérdida de respaldos | Contiene datos personales | 12 meses | Permite conocer quién modificó los datos de los clientes y cuándo lo hizo | Base de datos y respaldo protegido | Responsable de auditoría y DBA autorizado | Revisar si existe obligación de conservarlo; después eliminar o anonimizar los datos personales |
+| Bitácora de `mongod` | `systemLog.path` o salida estándar; `getLog` solo en memoria | Rotación, reinicio del servidor o pérdida de archivos | Alta | 6 meses | Permite revisar errores, accesos y actividades del servidor MongoDB | Almacenamiento seguro fuera del servidor | Administrador de MongoDB y personal de seguridad | Eliminar de forma segura al terminar el periodo |
+| `system.profile` | Colección limitada de 1 MB | Se sobrescribe sola | Media-Alta | 30 días | Sirve para revisar operaciones y problemas de rendimiento, pero no es necesario conservarla tanto tiempo | Exportación controlada a almacenamiento seguro, si se necesita conservar evidencia | Administrador de MongoDB y DBA autorizado | Eliminar los registros vencidos |
+| Instantáneas de privilegios (MongoDB) | `auditoria.instantaneas_privilegios` | Pérdida por eliminación de la colección o fallas del servidor | Alta | 12 meses | Permite comparar los permisos y detectar cambios que no fueron autorizados | Base de datos y respaldo seguro separado | Administrador de MongoDB y responsable de seguridad | Eliminar de forma segura después de comprobar que no se necesiten para una revisión |
+
+#### 1. ¿Por qué la bitácora de cambios de privilegios merece más tiempo de conservación que la de consultas rutinarias?
+Porque los cambios de privilegios pueden afectar la seguridad de toda la base de datos. Si alguien modifica permisos sin autorización, la bitácora ayuda a saber quién lo hizo y cuándo ocurrió. En cambio, las consultas rutinarias normalmente no representan el mismo nivel de riesgo.
+
+#### 2. ¿Qué control de integridad aplicarás a las bitácoras exportadas?
+Aplicaría una suma de verificación, por ejemplo SHA-256, para comprobar que los archivos no hayan sido modificados. También guardaría las copias en una ubicación segura, con acceso limitado, para evitar que cualquier persona pueda alterarlas o eliminarlas.
+
+#### 3. ¿Qué diferencia hay entre conservar una bitácora y respaldar una base de datos?
+Conservar una bitácora significa guardar un registro de las actividades realizadas, como accesos, modificaciones y cambios de permisos. En cambio, respaldar una base de datos significa guardar una copia de su información para poder recuperarla si ocurre una falla o se pierden los datos.
