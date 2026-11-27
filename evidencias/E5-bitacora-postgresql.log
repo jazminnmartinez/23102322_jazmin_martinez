@@ -1,0 +1,831 @@
+﻿2026-11-26 18:52:44.049 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 18:52:49.716 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 52 b├║fers (0.3%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=5.605 s, sync=0.035 s, total=5.669 s; archivos sincronizados=31, m├ís largo=0.003 s, promedio=0.002 s; distancia=114 kB, estimaci├│n=114 kB; lsn=0/3258ED8, lsn de redo=0/3258EA0
+
+2026-11-26 18:53:14.907 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 18:53:14.907 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 SENTENCIA:  SELECT num, linea FROM dba.bitacora ORDER BY num DESC LIMIT 6;
+
+2026-11-26 18:55:23.863 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 18:55:23.863 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 SENTENCIA:  SELECT COUNT(*) FROM dba.bitacora;
+
+2026-11-26 18:56:14.207 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: CREATE TABLE auditoria.cambios_clientes (
+
+	    id_evento        BIGSERIAL PRIMARY KEY,
+
+	    momento          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+	    usuario_sesion   TEXT        NOT NULL DEFAULT session_user,
+
+	    usuario_efectivo TEXT        NOT NULL DEFAULT current_user,
+
+	    aplicacion       TEXT        DEFAULT current_setting('application_name'),
+
+	    ip_cliente       INET        DEFAULT inet_client_addr(),
+
+	    operacion        TEXT        NOT NULL,
+
+	    id_cliente       BIGINT,
+
+	    valores_antes    JSONB,
+
+	    valores_despues  JSONB
+
+	);
+
+2026-11-26 18:56:14.208 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 ERROR:  no existe el esquema ├é┬½auditoria├é┬╗ en car├â┬ícter 14
+
+2026-11-26 18:56:14.208 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 SENTENCIA:  CREATE TABLE auditoria.cambios_clientes (
+
+	    id_evento        BIGSERIAL PRIMARY KEY,
+
+	    momento          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+	    usuario_sesion   TEXT        NOT NULL DEFAULT session_user,
+
+	    usuario_efectivo TEXT        NOT NULL DEFAULT current_user,
+
+	    aplicacion       TEXT        DEFAULT current_setting('application_name'),
+
+	    ip_cliente       INET        DEFAULT inet_client_addr(),
+
+	    operacion        TEXT        NOT NULL,
+
+	    id_cliente       BIGINT,
+
+	    valores_antes    JSONB,
+
+	    valores_despues  JSONB
+
+	);
+
+2026-11-26 18:56:33.040 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: CREATE SCHEMA auditoria;
+
+	REVOKE ALL ON SCHEMA auditoria FROM PUBLIC;
+
+	
+
+	CREATE TABLE auditoria.cambios_clientes (
+
+	    id_evento        BIGSERIAL PRIMARY KEY,
+
+	    momento          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+	    usuario_sesion   TEXT        NOT NULL DEFAULT session_user,
+
+	    usuario_efectivo TEXT        NOT NULL DEFAULT current_user,
+
+	    aplicacion       TEXT        DEFAULT current_setting('application_name'),
+
+	    ip_cliente       INET        DEFAULT inet_client_addr(),
+
+	    operacion        TEXT        NOT NULL,
+
+	    id_cliente       BIGINT,
+
+	    valores_antes    JSONB,
+
+	    valores_despues  JSONB
+
+	);
+
+2026-11-26 18:57:04.315 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: CREATE OR REPLACE FUNCTION auditoria.registrar_cambio_cliente()
+
+	RETURNS trigger
+
+	LANGUAGE plpgsql
+
+	SECURITY DEFINER
+
+	SET search_path = pg_catalog, public
+
+	AS $$
+
+	BEGIN
+
+	    IF TG_OP = 'INSERT' THEN
+
+	        INSERT INTO auditoria.cambios_clientes (operacion, id_cliente, valores_despues)
+
+	        VALUES (TG_OP, NEW.id, to_jsonb(NEW));
+
+	        RETURN NEW;
+
+	    ELSIF TG_OP = 'UPDATE' THEN
+
+	        INSERT INTO auditoria.cambios_clientes (operacion, id_cliente, valores_antes, valores_despues)
+
+	        VALUES (TG_OP, NEW.id, to_jsonb(OLD), to_jsonb(NEW));
+
+	        RETURN NEW;
+
+	    ELSIF TG_OP = 'DELETE' THEN
+
+	        INSERT INTO auditoria.cambios_clientes (operacion, id_cliente, valores_antes)
+
+	        VALUES (TG_OP, OLD.id, to_jsonb(OLD));
+
+	        RETURN OLD;
+
+	    END IF;
+
+	    RETURN NULL;
+
+	END;
+
+	$$;
+
+	
+
+	REVOKE ALL ON FUNCTION auditoria.registrar_cambio_cliente() FROM PUBLIC;
+
+	
+
+	CREATE TRIGGER trg_auditoria_clientes
+
+	AFTER INSERT OR UPDATE OR DELETE ON clientes
+
+	FOR EACH ROW EXECUTE FUNCTION auditoria.registrar_cambio_cliente();
+
+2026-11-26 18:57:44.731 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 18:57:50.283 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 50 b├║fers (0.3%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=5.465 s, sync=0.073 s, total=5.552 s; archivos sincronizados=46, m├ís largo=0.004 s, promedio=0.002 s; distancia=198 kB, estimaci├│n=198 kB; lsn=0/328A750, lsn de redo=0/328A718
+
+2026-11-26 18:59:00.143 CST [24452] user=[desconocido] db=[desconocido] app=[desconocido] client=127.0.0.1 LOG:  conexi├│n recibida: host=127.0.0.1 port=51460
+
+2026-11-26 19:00:39.427 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: ALTER TABLE clientes DISABLE TRIGGER trg_auditoria_clientes;
+
+	UPDATE clientes SET rfc = 'GAMA780912GHI' WHERE id = 3;
+
+	ALTER TABLE clientes ENABLE TRIGGER trg_auditoria_clientes;
+
+	SELECT count(*) FROM auditoria.cambios_clientes;
+
+2026-11-26 19:00:52.037 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: ALTER TABLE clientes DISABLE TRIGGER trg_auditoria_clientes;
+
+2026-11-26 19:01:04.791 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: ALTER TABLE clientes ENABLE TRIGGER trg_auditoria_clientes;
+
+2026-11-26 19:02:44.295 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 19:02:44.975 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 7 b├║fers (0.0%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=0.659 s, sync=0.008 s, total=0.680 s; archivos sincronizados=6, m├ís largo=0.003 s, promedio=0.002 s; distancia=10 kB, estimaci├│n=179 kB; lsn=0/328CFB0, lsn de redo=0/328CF78
+
+2026-11-26 19:16:20.945 CST [17668] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=56686
+
+2026-11-26 19:16:33.047 CST [9936] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=49820
+
+2026-11-26 19:16:33.065 CST [9936] user=postgres db=comercial app=[desconocido] client=::1 FATAL:  la autentificaci├│n password fall├│ para el usuario ┬½postgres┬╗
+
+2026-11-26 19:16:33.065 CST [9936] user=postgres db=comercial app=[desconocido] client=::1 DETALLE:  La conexi├│n coincidi├│ con el archivo ┬½C:/Program Files/PostgreSQL/16/data/pg_hba.conf┬╗ l├¡nea 117: ┬½host    all             all             ::1/128                 scram-sha-256┬╗
+
+2026-11-26 19:27:43.864 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  sentencia: create database comercial;
+
+2026-11-26 19:27:45.010 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 19:27:57.604 CST [20056] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=61854
+
+2026-11-26 19:27:57.624 CST [20056] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:27:57.624 CST [20056] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - DB:comercial
+
+2026-11-26 19:28:07.208 CST [23100] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=61879
+
+2026-11-26 19:28:07.229 CST [23100] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:28:07.229 CST [23100] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - CONN:4925422
+
+2026-11-26 19:28:49.892 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: CREATE TABLE clientes (
+
+	    id BIGSERIAL PRIMARY KEY,
+
+	    nombre VARCHAR(120) NOT NULL,
+
+	    correo VARCHAR(150) NOT NULL,
+
+	    telefono VARCHAR(20),
+
+	    rfc VARCHAR(13),
+
+	    edad INTEGER,
+
+	    ciudad VARCHAR(80),
+
+	    codigo_postal VARCHAR(10),
+
+	    fecha_alta DATE DEFAULT CURRENT_DATE
+
+	);
+
+2026-11-26 19:29:05.005 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: CREATE ROLE app_ventas LOGIN;
+
+2026-11-26 19:29:05.006 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  el rol ├é┬½app_ventas├é┬╗ ya existe
+
+2026-11-26 19:29:05.006 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  CREATE ROLE app_ventas LOGIN;
+
+2026-11-26 19:29:07.589 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 766 b├║fers (4.7%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=82.088 s, sync=0.476 s, total=82.580 s; archivos sincronizados=303, m├ís largo=0.013 s, promedio=0.002 s; distancia=3655 kB, estimaci├│n=3655 kB; lsn=0/37350F8, lsn de redo=0/361EDB0
+
+2026-11-26 19:29:16.590 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: GRANT SELECT, UPDATE ON clientes TO app_ventas;
+
+	GRANT SELECT ON clientes TO soporte_ana;
+
+2026-11-26 19:29:23.088 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: 
+
+	GRANT SELECT, UPDATE ON clientes TO app_ventas;
+
+2026-11-26 19:29:27.450 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: GRANT SELECT ON clientes TO soporte_ana;
+
+2026-11-26 19:29:31.820 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER SYSTEM SET logging_collector = on;
+
+2026-11-26 19:29:53.038 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 19:29:53.038 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  SELECT linea
+
+	FROM regexp_split_to_table(pg_read_file(pg_current_logfile()), E'\n') AS linea;
+
+	
+
+2026-11-26 19:30:01.096 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: CREATE SCHEMA dba;
+
+	REVOKE ALL ON SCHEMA dba FROM PUBLIC;
+
+	
+
+	CREATE VIEW dba.bitacora AS
+
+	SELECT t.n AS num, t.linea
+
+	FROM regexp_split_to_table(pg_read_file(pg_current_logfile()), E'\n')
+
+	     WITH ORDINALITY AS t(linea, n)
+
+	WHERE t.linea <> '';
+
+2026-11-26 19:30:08.720 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 19:30:08.720 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  -- ├â┬║ltimas 10 l├â┬¡neas
+
+	SELECT num, linea FROM dba.bitacora ORDER BY num DESC LIMIT 10;
+
+	
+
+	-- l├â┬¡neas que contienen un texto, sin distinguir may├â┬║sculas
+
+	SELECT linea FROM dba.bitacora WHERE linea ILIKE '%update%';
+
+	
+
+	-- l├â┬¡neas que cumplen una expresi├â┬│n regular
+
+	SELECT linea FROM dba.bitacora WHERE linea ~ '(FATAL|ERROR)';
+
+2026-11-26 19:30:13.211 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 19:30:13.211 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  SELECT num, linea FROM dba.bitacora ORDER BY num DESC LIMIT 10;
+
+2026-11-26 19:30:21.498 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER SYSTEM SET log_connections = on;
+
+2026-11-26 19:30:25.360 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER SYSTEM SET log_disconnections = on;
+
+2026-11-26 19:30:30.156 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER SYSTEM SET log_line_prefix = '%m [%p] user=%u db=%d app=%a client=%h ';
+
+2026-11-26 19:30:36.726 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER SYSTEM SET log_statement = 'ddl';
+
+2026-11-26 19:30:44.203 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 19:30:44.203 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  
+
+	SELECT num, linea FROM dba.bitacora ORDER BY num DESC LIMIT 6;
+
+2026-11-26 19:30:48.612 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 19:30:48.612 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  SELECT COUNT(*) FROM dba.bitacora;
+
+2026-11-26 19:31:00.949 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: CREATE SCHEMA auditoria;
+
+	REVOKE ALL ON SCHEMA auditoria FROM PUBLIC;
+
+	
+
+	CREATE TABLE auditoria.cambios_clientes (
+
+	    id_evento        BIGSERIAL PRIMARY KEY,
+
+	    momento          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+	    usuario_sesion   TEXT        NOT NULL DEFAULT session_user,
+
+	    usuario_efectivo TEXT        NOT NULL DEFAULT current_user,
+
+	    aplicacion       TEXT        DEFAULT current_setting('application_name'),
+
+	    ip_cliente       INET        DEFAULT inet_client_addr(),
+
+	    operacion        TEXT        NOT NULL,
+
+	    id_cliente       BIGINT,
+
+	    valores_antes    JSONB,
+
+	    valores_despues  JSONB
+
+	);
+
+	
+
+	CREATE OR REPLACE FUNCTION auditoria.registrar_cambio_cliente()
+
+	RETURNS trigger
+
+	LANGUAGE plpgsql
+
+	SECURITY DEFINER
+
+	SET search_path = pg_catalog, public
+
+	AS $$
+
+	BEGIN
+
+	    IF TG_OP = 'INSERT' THEN
+
+	        INSERT INTO auditoria.cambios_clientes (operacion, id_cliente, valores_despues)
+
+	        VALUES (TG_OP, NEW.id, to_jsonb(NEW));
+
+	        RETURN NEW;
+
+	    ELSIF TG_OP = 'UPDATE' THEN
+
+	        INSERT INTO auditoria.cambios_clientes (operacion, id_cliente, valores_antes, valores_despues)
+
+	        VALUES (TG_OP, NEW.id, to_jsonb(OLD), to_jsonb(NEW));
+
+	        RETURN NEW;
+
+	    ELSIF TG_OP = 'DELETE' THEN
+
+	        INSERT INTO auditoria.cambios_clientes (operacion, id_cliente, valores_antes)
+
+	        VALUES (TG_OP, OLD.id, to_jsonb(OLD));
+
+	        RETURN OLD;
+
+	    END IF;
+
+	    RETURN NULL;
+
+	END;
+
+	$$;
+
+	
+
+	REVOKE ALL ON FUNCTION auditoria.registrar_cambio_cliente() FROM PUBLIC;
+
+2026-11-26 19:32:45.222 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 19:33:16.886 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 289 b├║fers (1.8%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=31.501 s, sync=0.151 s, total=31.664 s; archivos sincronizados=119, m├ís largo=0.006 s, promedio=0.002 s; distancia=1210 kB, estimaci├│n=3411 kB; lsn=0/374D710, lsn de redo=0/374D6D8
+
+2026-11-26 19:33:45.224 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: CREATE SCHEMA auditoria;
+
+	REVOKE ALL ON SCHEMA auditoria FROM PUBLIC;
+
+	
+
+	CREATE TABLE auditoria.cambios_clientes (
+
+	    id_evento        BIGSERIAL PRIMARY KEY,
+
+	    momento          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+	    usuario_sesion   TEXT        NOT NULL DEFAULT session_user,
+
+	    usuario_efectivo TEXT        NOT NULL DEFAULT current_user,
+
+	    aplicacion       TEXT        DEFAULT current_setting('application_name'),
+
+	    ip_cliente       INET        DEFAULT inet_client_addr(),
+
+	    operacion        TEXT        NOT NULL,
+
+	    id_cliente       BIGINT,
+
+	    valores_antes    JSONB,
+
+	    valores_despues  JSONB
+
+	);
+
+2026-11-26 19:33:45.226 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  ya existe el esquema ├é┬½auditoria├é┬╗
+
+2026-11-26 19:33:45.226 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  CREATE SCHEMA auditoria;
+
+	REVOKE ALL ON SCHEMA auditoria FROM PUBLIC;
+
+	
+
+	CREATE TABLE auditoria.cambios_clientes (
+
+	    id_evento        BIGSERIAL PRIMARY KEY,
+
+	    momento          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+	    usuario_sesion   TEXT        NOT NULL DEFAULT session_user,
+
+	    usuario_efectivo TEXT        NOT NULL DEFAULT current_user,
+
+	    aplicacion       TEXT        DEFAULT current_setting('application_name'),
+
+	    ip_cliente       INET        DEFAULT inet_client_addr(),
+
+	    operacion        TEXT        NOT NULL,
+
+	    id_cliente       BIGINT,
+
+	    valores_antes    JSONB,
+
+	    valores_despues  JSONB
+
+	);
+
+2026-11-26 19:35:48.017 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: CREATE TRIGGER trg_auditoria_clientes
+
+	AFTER INSERT OR UPDATE OR DELETE ON clientes
+
+	FOR EACH ROW EXECUTE FUNCTION auditoria.registrar_cambio_cliente();
+
+	
+
+2026-11-26 19:35:57.046 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER TABLE clientes DISABLE TRIGGER trg_auditoria_clientes;
+
+2026-11-26 19:36:04.446 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  sentencia: ALTER TABLE clientes ENABLE TRIGGER trg_auditoria_clientes;
+
+2026-11-26 19:37:19.427 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  no existe la columna ├é┬½segmento├é┬╗ en la relaci├â┬│n ├é┬½clientes├é┬╗ en car├â┬ícter 21
+
+2026-11-26 19:37:19.427 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  UPDATE clientes SET segmento = 'regular';
+
+2026-11-26 19:37:27.828 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 19:37:27.828 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 SENTENCIA:  SELECT count(*) AS lineas_bitacora FROM dba.bitacora
+
+	WHERE linea LIKE '%statement: UPDATE clientes SET segmento%';
+
+2026-11-26 19:37:45.898 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 19:37:49.466 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 33 b├║fers (0.2%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=3.498 s, sync=0.045 s, total=3.570 s; archivos sincronizados=25, m├ís largo=0.005 s, promedio=0.002 s; distancia=46 kB, estimaci├│n=3074 kB; lsn=0/3759060, lsn de redo=0/3759028
+
+2026-11-26 19:38:07.756 CST [3496] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=63231
+
+2026-11-26 19:38:07.776 CST [3496] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:38:07.776 CST [3496] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - CONN:6662523
+
+2026-11-26 19:40:04.234 CST [28400] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=56986
+
+2026-11-26 19:40:04.253 CST [28400] user=postgres db=db_23102322_jazmin_martinez app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:40:04.253 CST [28400] user=postgres db=db_23102322_jazmin_martinez app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=db_23102322_jazmin_martinez nombre_de_aplicaci├│n=pgAdmin 4 - CONN:6662523
+
+2026-11-26 19:40:04.262 CST [28400] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6662523 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.038 usuario=postgres base=db_23102322_jazmin_martinez host=::1 port=56986
+
+2026-11-26 19:40:04.265 CST [25160] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - CONN:6563713 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:50:53.645 usuario=postgres base=db_23102322_jazmin_martinez host=::1 port=65238
+
+2026-11-26 19:42:45.477 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 19:42:46.164 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 7 b├║fers (0.0%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=0.648 s, sync=0.016 s, total=0.688 s; archivos sincronizados=7, m├ís largo=0.010 s, promedio=0.003 s; distancia=3 kB, estimaci├│n=2767 kB; lsn=0/3759F68, lsn de redo=0/3759F30
+
+2026-11-26 19:46:34.842 CST [15440] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=50261
+
+2026-11-26 19:46:34.864 CST [15440] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:46:34.864 CST [15440] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - CONN:303407
+
+2026-11-26 19:52:06.321 CST [9328] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=60525
+
+2026-11-26 19:52:06.339 CST [9328] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:52:06.339 CST [9328] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - CONN:5678467
+
+2026-11-26 19:53:19.540 CST [14628] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=60611
+
+2026-11-26 19:53:19.558 CST [14628] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 19:53:19.558 CST [14628] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - CONN:6103860
+
+2026-11-26 20:14:55.893 CST [15440] user=postgres db=comercial app=pgAdmin 4 - CONN:303407 client=::1 LOG:  sentencia: COMMENT ON COLUMN clientes.id IS 'Identificador interno del cliente. Generado por el sistema.';
+
+	COMMENT ON COLUMN clientes.nombre IS 'Nombre completo. Dato personal identificador directo.';
+
+	COMMENT ON COLUMN clientes.correo IS 'Correo de contacto. Dato personal. Uso: notificaciones al cliente.';
+
+	COMMENT ON COLUMN clientes.rfc IS 'RFC del cliente. Dato personal. Uso: facturaci├â┬│n. Cambios auditados en auditoria.cambios_clientes.';
+
+	COMMENT ON COLUMN clientes.edad IS 'Edad en a├â┬▒os cumplidos. Dato personal. Uso: anal├â┬¡tica agregada.';
+
+	
+
+2026-11-26 20:17:41.347 CST [224] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=49834
+
+2026-11-26 20:17:49.427 CST [12144] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=49835
+
+2026-11-26 20:17:49.448 CST [12144] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 20:17:49.448 CST [12144] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 20:17:49.571 CST [12144] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.160 usuario=postgres base=comercial host=::1 port=49835
+
+2026-11-26 20:18:31.161 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 20:18:32.376 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 12 b├║fers (0.1%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=1.178 s, sync=0.013 s, total=1.219 s; archivos sincronizados=8, m├ís largo=0.003 s, promedio=0.002 s; distancia=11 kB, estimaci├│n=2491 kB; lsn=0/375CC80, lsn de redo=0/375CC48
+
+2026-11-26 20:19:23.576 CST [15440] user=postgres db=comercial app=pgAdmin 4 - CONN:303407 client=::1 LOG:  sentencia: COMMENT ON TABLE clientes IS 'Clientes de Comercializadora Norte. Propietario: Gerencia Comercial. Custodio: DBA. Clasificaci├â┬│n: confidencial (contiene datos personales).';
+
+	COMMENT ON COLUMN clientes.id IS 'Identificador interno del cliente. Generado por el sistema.';
+
+	COMMENT ON COLUMN clientes.nombre IS 'Nombre completo. Dato personal identificador directo.';
+
+	COMMENT ON COLUMN clientes.correo IS 'Correo de contacto. Dato personal. Uso: notificaciones al cliente.';
+
+	COMMENT ON COLUMN clientes.rfc IS 'RFC del cliente. Dato personal. Uso: facturaci├â┬│n. Cambios auditados en auditoria.cambios_clientes.';
+
+	COMMENT ON COLUMN clientes.edad IS 'Edad en a├â┬▒os cumplidos. Dato personal. Uso: anal├â┬¡tica agregada.';
+
+2026-11-26 20:19:50.549 CST [19336] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=63399
+
+2026-11-26 20:19:55.608 CST [10200] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=63400
+
+2026-11-26 20:19:55.632 CST [10200] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 20:19:55.632 CST [10200] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 20:19:55.745 CST [10200] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.155 usuario=postgres base=comercial host=::1 port=63400
+
+2026-11-26 20:21:03.035 CST [15440] user=postgres db=comercial app=pgAdmin 4 - CONN:303407 client=::1 LOG:  sentencia: COMMENT ON COLUMN public.clientes.telefono IS 'Telefono de contacto del cliente. Dato personal. Uso: comunicacion y contacto.';
+
+	
+
+	COMMENT ON COLUMN public.clientes.ciudad IS 'Ciudad de residencia del cliente. Dato personal indirecto. Uso: ubicacion y segmentacion comercial.';
+
+	
+
+	COMMENT ON COLUMN public.clientes.codigo_postal IS 'Codigo postal del cliente. Dato personal indirecto. Uso: ubicacion y envio de informacion.';
+
+	
+
+	COMMENT ON COLUMN public.clientes.fecha_alta IS 'Fecha de registro del cliente en el sistema. Uso: seguimiento de antiguedad y actividad comercial.';
+
+	
+
+2026-11-26 20:21:39.949 CST [25796] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=49249
+
+2026-11-26 20:21:44.946 CST [13672] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=49250
+
+2026-11-26 20:21:44.968 CST [13672] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 20:21:44.968 CST [13672] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 20:21:45.085 CST [13672] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.153 usuario=postgres base=comercial host=::1 port=49250
+
+2026-11-26 20:23:31.390 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 20:23:31.746 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 4 b├║fers (0.0%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=0.329 s, sync=0.007 s, total=0.358 s; archivos sincronizados=4, m├ís largo=0.003 s, promedio=0.002 s; distancia=8 kB, estimaci├│n=2243 kB; lsn=0/375EFB8, lsn de redo=0/375EF80
+
+2026-11-26 20:28:06.168 CST [14432] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=63405
+
+2026-11-26 20:28:11.572 CST [14916] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=63407
+
+2026-11-26 20:28:11.591 CST [14916] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 20:28:11.591 CST [14916] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 20:28:11.622 CST [14916] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.063 usuario=postgres base=comercial host=::1 port=63407
+
+2026-11-26 20:33:31.772 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 20:33:39.697 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 72 b├║fers (0.4%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=7.883 s, sync=0.018 s, total=7.927 s; archivos sincronizados=14, m├ís largo=0.003 s, promedio=0.002 s; distancia=509 kB, estimaci├│n=2070 kB; lsn=0/37DE648, lsn de redo=0/37DE610
+
+2026-11-26 21:43:29.840 CST [3208] user=postgres db=postgres app=pgAdmin 4 - DB:postgres client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 3:34:19.700 usuario=postgres base=postgres host=::1 port=62623
+
+2026-11-26 21:43:29.851 CST [28460] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - DB:db_23102322_jazmin_martinez client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 3:34:19.570 usuario=postgres base=db_23102322_jazmin_martinez host=::1 port=62624
+
+2026-11-26 21:43:29.851 CST [24484] user=postgres db=papeleria app=pgAdmin 4 - DB:papeleria client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 3:34:19.438 usuario=postgres base=papeleria host=::1 port=62625
+
+2026-11-26 21:43:29.852 CST [20056] user=postgres db=comercial app=pgAdmin 4 - DB:comercial client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 2:15:32.265 usuario=postgres base=comercial host=::1 port=61854
+
+2026-11-26 21:43:29.870 CST [23100] user=postgres db=comercial app=pgAdmin 4 - CONN:4925422 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 2:15:22.675 usuario=postgres base=comercial host=::1 port=61879
+
+2026-11-26 21:43:29.873 CST [3496] user=postgres db=comercial app=pgAdmin 4 - CONN:6662523 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 2:05:22.129 usuario=postgres base=comercial host=::1 port=63231
+
+2026-11-26 21:43:29.876 CST [15440] user=postgres db=comercial app=pgAdmin 4 - CONN:303407 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 1:56:55.048 usuario=postgres base=comercial host=::1 port=50261
+
+2026-11-26 21:43:29.878 CST [9328] user=postgres db=comercial app=pgAdmin 4 - CONN:5678467 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 1:51:23.567 usuario=postgres base=comercial host=::1 port=60525
+
+2026-11-26 21:43:29.891 CST [14628] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 1:50:10.362 usuario=postgres base=comercial host=::1 port=60611
+
+2026-11-26 21:55:11.670 CST [26292] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62742
+
+2026-11-26 21:55:11.690 CST [26292] user=postgres db=postgres app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 21:55:11.690 CST [26292] user=postgres db=postgres app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=postgres nombre_de_aplicaci├│n=pgAdmin 4 - DB:postgres
+
+2026-11-26 21:55:11.771 CST [17644] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62743
+
+2026-11-26 21:55:11.786 CST [17644] user=postgres db=db_23102322_jazmin_martinez app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 21:55:11.787 CST [17644] user=postgres db=db_23102322_jazmin_martinez app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=db_23102322_jazmin_martinez nombre_de_aplicaci├│n=pgAdmin 4 - DB:db_23102322_jazmin_martinez
+
+2026-11-26 21:55:11.858 CST [23416] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62744
+
+2026-11-26 21:55:11.877 CST [23416] user=postgres db=papeleria app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 21:55:11.877 CST [23416] user=postgres db=papeleria app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=papeleria nombre_de_aplicaci├│n=pgAdmin 4 - DB:papeleria
+
+2026-11-26 21:55:11.974 CST [21264] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62745
+
+2026-11-26 21:55:11.993 CST [21264] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 21:55:11.994 CST [21264] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - DB:comercial
+
+2026-11-26 21:55:22.387 CST [24224] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62758
+
+2026-11-26 21:55:22.408 CST [24224] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 21:55:22.408 CST [24224] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - CONN:6103860
+
+2026-11-26 21:55:22.452 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 LOG:  sentencia: CREATE SCHEMA gobierno;
+
+	REVOKE ALL ON SCHEMA gobierno FROM PUBLIC;
+
+	
+
+	CREATE TABLE gobierno.solicitudes_cambio (
+
+	    folio            TEXT PRIMARY KEY,
+
+	    descripcion      TEXT NOT NULL,
+
+	    solicitado_por   TEXT NOT NULL,
+
+	    aprobado_por     TEXT,
+
+	    ambiente         TEXT NOT NULL CHECK (ambiente IN ('desarrollo', 'pruebas', 'produccion')),
+
+	    fecha_aprobacion TIMESTAMPTZ,
+
+	    ventana_inicio   TIMESTAMPTZ,
+
+	    ventana_fin      TIMESTAMPTZ
+
+	);
+
+2026-11-26 21:55:27.271 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 LOG:  sentencia: COMMENT ON TABLE gobierno.solicitudes_cambio IS 'Registro de solicitudes de cambio en la base comercial. Propietario: Comit├â┬® de cambios. Custodio: DBA. Evidencia de POL-06.';
+
+	
+
+2026-11-26 21:55:35.855 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 LOG:  sentencia: ALTER TABLE clientes ADD COLUMN canal_alta VARCHAR(20);
+
+2026-11-26 21:55:39.392 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 LOG:  sentencia: COMMENT ON COLUMN clientes.canal_alta IS 'Canal por el que se registr├â┬│ el cliente. Cambio CAM-2026-014.';
+
+	
+
+2026-11-26 21:55:48.699 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 21:55:48.699 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 SENTENCIA:  SELECT num,
+
+	       substr(linea, 1, 23)                    AS momento,
+
+	       substring(linea from 'user=([^ ]*)')     AS usuario,
+
+	       substring(linea from 'statement: (.*)$') AS sentencia
+
+	FROM dba.bitacora
+
+	WHERE linea ~ 'statement: (CREATE|ALTER|DROP|GRANT|REVOKE)'
+
+	ORDER BY num;
+
+2026-11-26 21:58:00.108 CST [26292] user=postgres db=postgres app=pgAdmin 4 - DB:postgres client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:02:48.453 usuario=postgres base=postgres host=::1 port=62742
+
+2026-11-26 21:58:00.109 CST [17644] user=postgres db=db_23102322_jazmin_martinez app=pgAdmin 4 - DB:db_23102322_jazmin_martinez client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:02:48.351 usuario=postgres base=db_23102322_jazmin_martinez host=::1 port=62743
+
+2026-11-26 21:58:00.111 CST [23416] user=postgres db=papeleria app=pgAdmin 4 - DB:papeleria client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:02:48.267 usuario=postgres base=papeleria host=::1 port=62744
+
+2026-11-26 21:58:00.112 CST [21264] user=postgres db=comercial app=pgAdmin 4 - DB:comercial client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:02:48.167 usuario=postgres base=comercial host=::1 port=62745
+
+2026-11-26 21:58:00.118 CST [24224] user=postgres db=comercial app=pgAdmin 4 - CONN:6103860 client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:02:37.753 usuario=postgres base=comercial host=::1 port=62758
+
+2026-11-26 21:58:25.462 CST [7376] user= db= app= client= LOG:  empezando checkpoint: time
+
+2026-11-26 21:58:29.764 CST [7376] user= db= app= client= LOG:  checkpoint completo: escritos 40 b├║fers (0.2%); 0 archivos WAL a├▒adidos, 0 eliminados, 0 reciclados; write=4.245 s, sync=0.039 s, total=4.303 s; archivos sincronizados=34, m├ís largo=0.003 s, promedio=0.002 s; distancia=164 kB, estimaci├│n=1879 kB; lsn=0/3807998, lsn de redo=0/3807960
+
+2026-11-26 22:02:25.556 CST [11748] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62673
+
+2026-11-26 22:02:29.833 CST [22388] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62674
+
+2026-11-26 22:02:29.856 CST [22388] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:02:29.856 CST [22388] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:02:29.871 CST [22388] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.052 usuario=postgres base=comercial host=::1 port=62674
+
+2026-11-26 22:02:42.364 CST [13880] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62675
+
+2026-11-26 22:02:47.104 CST [10080] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=62676
+
+2026-11-26 22:02:47.124 CST [10080] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:02:47.124 CST [10080] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:02:47.149 CST [10080] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.059 usuario=postgres base=comercial host=::1 port=62676
+
+2026-11-26 22:02:57.831 CST [11900] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=53024
+
+2026-11-26 22:03:02.000 CST [27884] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=57061
+
+2026-11-26 22:03:02.021 CST [27884] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:03:02.021 CST [27884] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:03:02.030 CST [27884] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.045 usuario=postgres base=comercial host=::1 port=57061
+
+2026-11-26 22:03:12.900 CST [24252] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=58454
+
+2026-11-26 22:03:16.580 CST [8344] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=58455
+
+2026-11-26 22:03:16.601 CST [8344] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:03:16.601 CST [8344] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:03:16.611 CST [8344] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.044 usuario=postgres base=comercial host=::1 port=58455
+
+2026-11-26 22:03:49.404 CST [28088] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=58457
+
+2026-11-26 22:03:53.187 CST [22816] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=58459
+
+2026-11-26 22:03:53.208 CST [22816] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:03:53.208 CST [22816] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:03:53.228 CST [22816] user=postgres db=comercial app=psql client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 22:03:53.228 CST [22816] user=postgres db=comercial app=psql client=::1 SENTENCIA:  SELECT replace(pg_read_file(pg_current_logfile()), '<REDACTED>', '<REDACTED>')
+
+2026-11-26 22:03:53.231 CST [22816] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.058 usuario=postgres base=comercial host=::1 port=58459
+
+2026-11-26 22:06:24.722 CST [7712] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=58483
+
+2026-11-26 22:06:29.224 CST [26840] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=58484
+
+2026-11-26 22:06:29.244 CST [26840] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:06:29.244 CST [26840] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:06:29.335 CST [26840] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.125 usuario=postgres base=comercial host=::1 port=58484
+
+2026-11-26 22:06:53.165 CST [6100] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64029
+
+2026-11-26 22:06:56.815 CST [26628] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64030
+
+2026-11-26 22:06:56.836 CST [26628] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:06:56.836 CST [26628] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+2026-11-26 22:06:56.853 CST [26628] user=postgres db=comercial app=psql client=::1 ERROR:  secuencia de bytes no v├â┬ílida para codificaci├â┬│n ├é┬½UTF8├é┬╗: 0xfa
+
+2026-11-26 22:06:56.853 CST [26628] user=postgres db=comercial app=psql client=::1 SENTENCIA:  SELECT replace(pg_read_file(pg_current_logfile()), '<REDACTED>', '<REDACTED>')
+
+2026-11-26 22:06:56.856 CST [26628] user=postgres db=comercial app=psql client=::1 LOG:  desconexi├â┬│n: duraci├â┬│n de sesi├â┬│n: 0:00:00.054 usuario=postgres base=comercial host=::1 port=64030
+
+2026-11-26 22:07:25.857 CST [11124] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64038
+
+2026-11-26 22:07:25.870 CST [11124] user=postgres db=postgres app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:07:25.870 CST [11124] user=postgres db=postgres app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=postgres nombre_de_aplicaci├│n=pgAdmin 4 - DB:postgres
+
+2026-11-26 22:07:25.931 CST [2580] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64039
+
+2026-11-26 22:07:25.947 CST [2580] user=postgres db=db_23102322_jazmin_martinez app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:07:25.947 CST [2580] user=postgres db=db_23102322_jazmin_martinez app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=db_23102322_jazmin_martinez nombre_de_aplicaci├│n=pgAdmin 4 - DB:db_23102322_jazmin_martinez
+
+2026-11-26 22:07:26.022 CST [22108] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64040
+
+2026-11-26 22:07:26.048 CST [22108] user=postgres db=papeleria app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:07:26.048 CST [22108] user=postgres db=papeleria app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=papeleria nombre_de_aplicaci├│n=pgAdmin 4 - DB:papeleria
+
+2026-11-26 22:07:26.125 CST [27384] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64041
+
+2026-11-26 22:07:26.153 CST [27384] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:07:26.153 CST [27384] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=pgAdmin 4 - DB:comercial
+
+2026-11-26 22:07:56.202 CST [20920] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64067
+
+2026-11-26 22:08:00.709 CST [14352] user=[desconocido] db=[desconocido] app=[desconocido] client=::1 LOG:  conexi├│n recibida: host=::1 port=64068
+
+2026-11-26 22:08:00.728 CST [14352] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autenticada: identidad=┬½postgres┬╗ m├®todo=scram-sha-256 (C:/Program Files/PostgreSQL/16/data/pg_hba.conf:117)
+
+2026-11-26 22:08:00.728 CST [14352] user=postgres db=comercial app=[desconocido] client=::1 LOG:  conexi├│n autorizada: usuario=postgres base_de_datos=comercial nombre_de_aplicaci├│n=psql
+
+
